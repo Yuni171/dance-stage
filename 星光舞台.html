@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>星光舞台</title>
+<meta name="claude:search" content="星光舞台是一款偶像風節奏跳舞遊戲。愛心、星星、音符落下時按指定的三個按鍵，舞者跟著跳，累積連擊與分數並登上排行榜。類似跳舞機。">
+<style>
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:inherit}
+body{margin:0;background:#2b1650;color:#fff6e0;font-family:"PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;touch-action:manipulation}
+main{max-width:420px;margin:auto;padding:12px}
+h1{margin:4px 0;color:#ffd23f;letter-spacing:.15em}
+canvas{width:100%;border:4px solid #ff4d6d;border-radius:16px;background:#160a2e;display:block}
+.pads{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+button{font:inherit;font-size:1.1rem;border:0;border-radius:10px;padding:12px;background:#ffd23f;color:#2b1650;font-weight:700;cursor:pointer;user-select:none}
+.pads button{font-size:1.8rem;padding:16px 0}
+input{font:inherit;padding:10px;border-radius:10px;border:0;width:55%}
+ol{text-align:left;padding-left:2em;line-height:1.8}
+</style></head><body><main>
+<h1>星光舞台</h1>
+<p>圖案碰到圓圈時，按相同圖案的按鈕（鍵盤 A、S、D 或 ← ↓ →）。</p>
+<canvas id="c" width="400" height="520"></canvas>
+<div class="pads"><button data-l="0" style="background:#ff6fae" aria-label="愛心">♥</button><button data-l="1" style="background:#ffd23f" aria-label="星星">★</button><button data-l="2" style="background:#5ed3ff" aria-label="音符">♪</button></div>
+<p><input id="name" maxlength="12" placeholder="你的暱稱" aria-label="暱稱"> <button id="go">開始跳舞</button></p>
+<h2>排行榜</h2><p id="msg">讀取中…</p><ol id="board"></ol>
+</main><script>
+const $=id=>document.getElementById(id),g=$('c').getContext('2d');
+const A=['♥','★','♪'],C=['#ff6fae','#ffd23f','#5ed3ff'],BEAT=.5,HIT=440,SPEED=220;
+let ac,notes=[],t0=0,playing=false,score=0,combo=0,max=0,pose=-1,poseAt=0,text='按「開始跳舞」',db=null,me=null,best=0;
+function tone(t,f,d,type){const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.value=f;v.gain.setValueAtTime(.2,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d)}
+function start(){
+ if(playing)return;
+ ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+ t0=ac.currentTime+.2;score=combo=max=0;text='';notes=[];playing=true;$('go').blur();
+ const tune=[262,330,392,440,392,330,294,330];
+ for(let i=0;i<96;i++){const t=t0+i*BEAT;tone(t,i%2?180:90,.12,'sine');tone(t,tune[i%8],.3,'triangle');
+  if(i>=4&&i<94){notes.push({t,l:Math.random()*3|0});if(i>48&&i%4==0)notes.push({t:t+BEAT/2,l:Math.random()*3|0})}}
+}
+function press(l){
+ pose=l;poseAt=performance.now();
+ if(!playing)return;
+ const now=ac.currentTime,n=notes.find(n=>!n.done&&n.l==l&&Math.abs(n.t-now)<.18);
+ if(!n){combo=0;text='踩空了';return}
+ n.done=true;const p=Math.abs(n.t-now)<.08;combo++;max=Math.max(max,combo);
+ score+=(p?100:50)+Math.min(combo,50)*2;text=p?'完美！':'不錯';
+}
+function line(...p){g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.stroke()}
+function dancer(ms){
+ const p=ms-poseAt<350?pose:-1,x=200+(p==0?-35:p==2?35:0),y=150+(p==1?-25:Math.sin(ms/160)*4);
+ g.strokeStyle=p<0?'#fff6e0':C[p];g.lineWidth=8;g.lineCap='round';
+ g.beginPath();g.arc(x,y-60,18,0,7);g.stroke();
+ line(x,y-40,x,y+10);
+ const arm=p==1?[-35,-75,35,-75]:p==0?[-55,-35,-25,0]:p==2?[25,0,55,-35]:[-40,-5,40,-5];
+ line(x+arm[0],y+arm[1],x,y-30,x+arm[2],y+arm[3]);
+ line(x-30,200,x-(p==1?35:15),y+35,x,y+10,x+(p==1?35:15),y+35,x+30,200);
+}
+function draw(ms){
+ g.clearRect(0,0,400,520);
+ const glow=Math.min(combo,40);
+ for(let i=0;i<12;i++){g.fillStyle=C[i%3];g.globalAlpha=i<3+glow/4?1:.2;g.beginPath();g.arc(17+i*33,16,7,0,7);g.fill()}
+ g.globalAlpha=1;dancer(ms);
+ g.textAlign='center';g.textBaseline='middle';
+ for(let l=0;l<3;l++){g.strokeStyle=C[l];g.lineWidth=3;g.beginPath();g.arc(80+l*120,HIT,30,0,7);g.stroke()}
+ if(playing){const now=ac.currentTime;
+  for(const n of notes){if(n.done)continue;const y=HIT-(n.t-now)*SPEED;
+   if(now-n.t>.18){n.done=true;combo=0;text='漏掉了';continue}
+   if(y>225){g.fillStyle=C[n.l];g.font='bold 46px sans-serif';g.fillText(A[n.l],80+n.l*120,y)}}
+  if(now>t0+96*BEAT)end();
+ }
+ g.fillStyle='#fff6e0';g.font='bold 20px sans-serif';g.fillText(`分數 ${score}　連擊 ${combo}`,200,45);g.fillText(text,200,495);
+ requestAnimationFrame(draw);
+}
+async function end(){
+ playing=false;text=`結束！${score} 分，最高連擊 ${max}`;
+ if(!db||!me||score<=best)return;
+ try{await db.doc('scores/'+me).set({name:$('name').value.trim()||'無名舞者',score});best=score}
+ catch(e){$('msg').textContent='分數沒有存成功，你可能沒有寫入權限。'}
+}
+(async()=>{
+ try{db=await window.claude.use('db');const u=await window.claude.use('user');me=u&&await u.id()}catch(e){}
+ if(!db){$('msg').textContent='目前無法使用排行榜（請確認已登入），遊戲仍可正常玩。';return}
+ db.collection('scores').orderBy('score','desc').limit(10).onSnapshot(s=>{
+  $('board').replaceChildren(...s.docs.map(d=>{const v=d.data(),li=document.createElement('li');li.textContent=`${v.name}　${v.score} 分`;if(d.id==me)best=v.score;return li}));
+  $('msg').textContent=s.docs.length?'':'還沒有紀錄，來當第一名！';
+ },()=>$('msg').textContent='排行榜讀取失敗。');
+ if(me)try{const d=await db.doc('scores/'+me).get();if(d.exists)best=d.data().score}catch(e){}
+})();
+const K={ArrowLeft:0,ArrowDown:1,ArrowRight:2,a:0,s:1,d:2,A:0,S:1,D:2};
+addEventListener('keydown',e=>{if(e.key in K&&e.target.id!='name'){e.preventDefault();if(!e.repeat)press(K[e.key])}});
+document.querySelectorAll('[data-l]').forEach(b=>b.addEventListener('pointerdown',()=>press(+b.dataset.l)));
+$('go').onclick=start;requestAnimationFrame(draw);
+</script></body></html>
